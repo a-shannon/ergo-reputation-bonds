@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Ergo Reputation Bonds — Soulbound Badges &amp; Anti-Ghosting Escrow Lab</title>
+  <style>
+    :root {
+      --bg: #070b14; --panel: #0f172a; --panel2: #151f38; --border: #253459;
+      --text: #f1f5f9; --muted: #94a3b8; --accent: #38bdf8; --ok: #22c55e; --bad: #ef4444; --warn: #f59e0b; --violet: #a855f7;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: radial-gradient(circle at top center, #1b1b46 0%, var(--bg) 52%); color: var(--text); line-height: 1.55; }
+    header { padding: 34px 24px 24px; border-bottom: 1px solid var(--border); background: rgba(7,11,20,0.9); }
+    .wrap { max-width: 1120px; margin: 0 auto; }
+    .badges { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+    .badge { font-size: 12px; font-weight: 700; padding: 4px 10px; border-radius: 999px; background: rgba(168,85,247,0.16); color: #e9d5ff; border: 1px solid rgba(168,85,247,0.45); }
+    .badge.green { background: rgba(34,197,94,0.16); color: #86efac; border-color: rgba(34,197,94,0.45); }
+    h1 { margin: 0 0 8px; font-size: 30px; letter-spacing: -0.02em; }
+    .sub { color: var(--muted); margin: 0; max-width: 820px; font-size: 15px; }
+    .metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin-top: 20px; }
+    .metric { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 13px 15px; }
+    .metric .k { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
+    .metric .v { font-size: 21px; font-weight: 800; color: #fff; margin-top: 2px; }
+    .metric .s { font-size: 12px; color: #86efac; }
+    main { max-width: 1120px; margin: 24px auto 52px; padding: 0 24px; }
+    .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 18px; }
+    .panel { background: var(--panel2); border: 1px solid var(--border); border-radius: 16px; padding: 20px; margin-bottom: 18px; }
+    h2 { margin: 0 0 8px; font-size: 20px; }
+    p.desc { margin: 0 0 14px; color: var(--muted); font-size: 13.5px; }
+    .box { font-family: var(--mono); font-size: 12px; background: #0a1020; border: 1px solid #1e2d4f; border-radius: 10px; padding: 10px 12px; margin-bottom: 12px; }
+    label { display: block; font-size: 12px; font-weight: 700; color: var(--muted); margin-top: 10px; margin-bottom: 4px; text-transform: uppercase; }
+    input { width: 100%; background: #0a1020; border: 1px solid #293c66; border-radius: 8px; padding: 8px 10px; color: #fff; font-size: 13.5px; }
+    .row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+    .btn { border: none; border-radius: 8px; padding: 9px 14px; font-weight: 800; font-size: 13px; cursor: pointer; background: var(--accent); color: #051324; }
+    .btn.ok { background: var(--ok); color: #03210e; }
+    .btn.bad { background: var(--bad); color: #fff; }
+    .btn.warn { background: var(--warn); color: #1f1302; }
+    .btn.purple { background: var(--violet); color: #fff; }
+    .btn.sec { background: #1e2d4f; color: #e2e8f0; }
+    .console { background: #060a13; border: 1px solid #1e2d4f; border-radius: 12px; padding: 13px; font-family: var(--mono); font-size: 12px; white-space: pre-wrap; max-height: 250px; overflow-y: auto; margin-top: 12px; }
+    .okt { color: #86efac; } .badt { color: #fca5a5; } .infot { color: #7dd3fc; } .warnt { color: #fde68a; }
+    footer { text-align: center; color: var(--muted); font-size: 12.5px; padding: 20px; border-top: 1px solid var(--border); }
+    a { color: var(--accent); }
+  </style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <div class="badges">
+      <span class="badge">Ergo Sigma v6 (treeVersion = 3)</span>
+      <span class="badge green">2 / 2 Byte-for-Byte Verified on ergo-6.0.3.jar</span>
+      <span class="badge">Non-Transferable SBT · Anti-Ghosting Escrow · MIT</span>
+    </div>
+    <h1>Ergo Reputation Bonds — Soulbound Badges &amp; Freelance Escrow</h1>
+    <p class="sub">
+      Accumulate non-transferable reputation on-chain (<code>SoulboundReputationVault</code>, <code>427 B</code>) with <code>AvlTree InsertOnly</code> anti-replay farming and holder self-burn—plus test an anti-ghosting <code>FreelanceMilestoneEscrow</code> (<code>589 B</code>) with 0-sig optimistic auto-release and 2-of-3 arbiter splits!
+    </p>
+    <div class="metrics">
+      <div class="metric"><div class="k">SoulboundReputationVault</div><div class="v">427 B · 0.07%</div><div class="s">Immutable holderPk · InsertOnly AVL+</div></div>
+      <div class="metric"><div class="k">Holder Self-Burn</div><div class="v">501 cost (0.05%)</div><div class="s">Right-to-be-forgotten · zero transfers</div></div>
+      <div class="metric"><div class="k">FreelanceMilestoneEscrow</div><div class="v">589 B · 0.06%</div><div class="s">Pins 32B deliverable + review timer</div></div>
+      <div class="metric"><div class="k">Anti-Ghost Auto-Release</div><div class="v">192 cost (0.02%)</div><div class="s">0 B proof (0 client sigs needed!)</div></div>
+    </div>
+  </div>
+</header>
+
+<main>
+  <div class="grid2">
+    <section class="panel">
+      <h2>1. Soulbound Reputation Vault (Non-Transferable SBT)</h2>
+      <p class="desc">Attest completed jobs (<code>+50</code>) or slashes (<code>-30</code>). Try replaying the exact same Job ID, attempting to sell the badge, or invoking Right-to-be-Forgotten Self-Burn!</p>
+      <div class="box" id="sbtBox"></div>
+      <label>Job Reference ID (hashed into InsertOnly 0x01 AVL+)</label>
+      <input id="jobId" value="DELIVERED_AUDIT_JOB_001" />
+      <div class="row">
+        <button class="btn ok" onclick="attest(50)">Attester: +50 Positive Job</button>
+        <button class="btn warn" onclick="attest(-30)">Attester: -30 Slash</button>
+        <button class="btn bad" onclick="tryTransfer()">Attack: Sell / Transfer SBT</button>
+        <button class="btn purple" onclick="selfBurn()">Holder: Self-Burn (Opt-Out)</button>
+        <button class="btn sec" onclick="resetSbt()">Reset</button>
+      </div>
+      <div class="console" id="sbtLog"></div>
+    </section>
+
+    <section class="panel">
+      <h2>2. Anti-Ghosting Freelance Escrow (30 ERG)</h2>
+      <p class="desc">Freelancer submits a 32-byte deliverable hash starting a 24h (`720`-block) review timer. If the client ghosts past deadline, freelancer claims 100% with **0 client signatures**—or 2-of-3 arbiters rule a fair split!</p>
+      <div class="box" id="escBox"></div>
+      <div class="row">
+        <button class="btn" onclick="submitWork()">Freelancer: Submit Deliverable</button>
+        <button class="btn ok" onclick="autoRelease(true)">Past 24h: 0-Sig Auto-Release</button>
+        <button class="btn bad" onclick="autoRelease(false)">Attack: Early Auto-Release</button>
+        <button class="btn purple" onclick="arbSplit()">2-of-3 Arbiters: 60/40 Split</button>
+        <button class="btn sec" onclick="resetEsc()">Reset</button>
+      </div>
+      <div class="console" id="escLog"></div>
+    </section>
+  </div>
+</main>
+
+<footer>
+  Open-Source Reference Lab · <a href="https://github.com/a-shannon/ergo-reputation-bonds">github.com/a-shannon/ergo-reputation-bonds</a> · <a href="https://a-shannon.github.io/">All Ergo Sigma v6 Labs</a> · MIT License
+</footer>
+
+<script>
+let score = 0, comp = 0, slash = 0, burned = false, jobs = new Set();
+function log(id, m, c='infot') { const d=document.createElement('div'); d.className=c; d.textContent=m; document.getElementById(id).prepend(d); }
+function renderSbt() {
+  document.getElementById('sbtBox').innerHTML =
+    `Badge Status: <b>${burned ? 'BURNED (DESTROYED)' : 'ACTIVE (SOULBOUND TO HOLDER)'}</b><br>` +
+    `Score: <b>${score}</b> · Completed Jobs: <b>${comp}</b> · Slashes: <b>${slash}</b> · AVL+ Unique Jobs: <b>${jobs.size}</b>`;
+}
+function attest(delta) {
+  if (burned) { log('sbtLog', '[REJECTED] Badge already burned.', 'badt'); return; }
+  const id = (document.getElementById('jobId').value || '').trim();
+  if (!id) return;
+  if (jobs.has(id)) {
+    log('sbtLog', `[REJECTED] Duplicate job replay blocked! '${id}' already exists in R6 AvlTree InsertOnly (0x01).`, 'badt');
+    return;
+  }
+  jobs.add(id);
+  score = Math.max(0, score + delta);
+  if (delta > 0) comp += 1; else slash += 1;
+  log('sbtLog', `[mode=0L · proveDlog(attester) ✔] Recorded ${delta>0?'+':''}${delta} for '${id}'. Score = ${score}. BlockCost = 684 (0.07%).`, delta > 0 ? 'okt' : 'warnt');
+  renderSbt();
+}
+function tryTransfer() {
+  log('sbtLog', '[REJECTED] Cannot transfer Soulbound Token! mode=0L locks R4 == holderPk forever, and mode=1L enforces zero units of badgeNftId in ALL outputs!', 'badt');
+}
+function selfBurn() {
+  if (burned) return;
+  burned = true;
+  log('sbtLog', '[mode=1L · proveDlog(holder) ✔] Right-to-be-Forgotten Self-Burn! Badge NFT permanently destroyed (0 units in OUTPUTS). BlockCost = 501 (0.05%).', 'infot');
+  renderSbt();
+}
+function resetSbt() { score=0; comp=0; slash=0; burned=false; jobs=new Set(); document.getElementById('sbtLog').innerHTML=''; renderSbt(); }
+
+let phase = 0, escOpen = true;
+function renderEsc() {
+  const st = !escOpen ? 'SETTLED / CLOSED' : (phase === 0 ? 'PHASE 0 · FUNDED (30 ERG)' : 'PHASE 1 · WORK DELIVERED (24h REVIEW)');
+  document.getElementById('escBox').innerHTML = `Escrow State: <b>${st}</b> · Arbiters: <b>2-of-3 Committee</b>`;
+}
+function submitWork() {
+  if (!escOpen || phase !== 0) { log('escLog', '[REJECTED] Must be active in Phase 0.', 'badt'); return; }
+  phase = 1;
+  log('escLog', '[mode=2L · proveDlog(freelancer) ✔] Pinned 32B deliverable hash in R8 & started 720-block (~24h) anti-ghosting timer! BlockCost = 628 (0.06%).', 'infot');
+  renderEsc();
+}
+function autoRelease(pastDeadline) {
+  if (!escOpen || phase !== 1) { log('escLog', '[REJECTED] Submit deliverable first (Phase 1 required).', 'badt'); return; }
+  if (!pastDeadline) { log('escLog', '[REJECTED] HEIGHT < reviewDeadline! Client still has time to review or dispute.', 'badt'); return; }
+  escOpen = false;
+  log('escLog', '[mode=3L · 0-Sig Anti-Ghosting Release ✔] Client ghosted past 24h! Released 29.998 ERG to Freelancer (R4=SELF.id). Proof = 0 B | BlockCost = 192 (0.02%).', 'okt');
+  renderEsc();
+}
+function arbSplit() {
+  if (!escOpen) return;
+  escOpen = false;
+  log('escLog', '[mode=4L · 2-of-3 Arbiters ✔] Ruled fair 60/40 split: 18.000 ERG → Freelancer, 11.998 ERG → Client (both R4=SELF.id). BlockCost = 1,419 (0.14%).', 'warnt');
+  renderEsc();
+}
+function resetEsc() { phase=0; escOpen=true; document.getElementById('escLog').innerHTML=''; renderEsc(); }
+renderSbt();
+renderEsc();
+</script>
+</body>
+</html>
