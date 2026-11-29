@@ -54,44 +54,65 @@ object ReputationContracts {
   // =================================================================================================
   val SoulboundReputationVaultScript: String =
     """{
-      |  // tokens(0): (badgeNftId, 1L) — PERMANENTLY bound to holderPk (never transferable!)
-      |  // R4: GroupElement — IMMUTABLE `holderPk`
-      |  // R5: GroupElement — accredited `attesterPk`
+      |  // tokens(0): (badgeNftId, 1L) — PERMANENTLY bound to holderPk (never transferable!), pinned at INPUTS(0)
+      |  // R4: GroupElement — IMMUTABLE `holderPk` (!= identity)
+      |  // R5: GroupElement — accredited `attesterPk` (!= identity)
       |  // R6: AvlTree (InsertOnly 0x01, key=32B jobHash, val=1B 0x01) — prevents replay farming!
       |  // R7: Coll(reputationScore, completedJobs, slashedJobs)
       |  val hasBadge   = SELF.tokens.size == 1 && SELF.tokens(0)._2 == 1L
+      |  val pinnedIn0  = INPUTS(0).id == SELF.id
       |  val badgeId    = SELF.tokens(0)._1
       |  val holderPk   = SELF.R4[GroupElement].get
       |  val attesterPk = SELF.R5[GroupElement].get
       |  val jobTree    = SELF.R6[AvlTree].get
       |  val st         = SELF.R7[Coll[Long]].get
+      |  val identityPt = groupGenerator.exp(0.toBigInt)
       |
-      |  val stateOk    = hasBadge && st.size == 3 && OUTPUTS.size >= 1
       |  val score      = st(0)
       |  val completed  = st(1)
       |  val slashed    = st(2)
+      |  val maxCounter = 1000000000000L
+      |  val avlOk      = jobTree.enabledOperations == 1.toByte && jobTree.keyLength == 32 && jobTree.valueLengthOpt.getOrElse(0) == 1
+      |  val stateOk    =
+      |    hasBadge &&
+      |    pinnedIn0 &&
+      |    avlOk &&
+      |    holderPk != identityPt &&
+      |    attesterPk != identityPt &&
+      |    st.size == 3 &&
+      |    score >= 0L && score <= maxCounter &&
+      |    completed >= 0L && completed < maxCounter &&
+      |    slashed >= 0L && slashed < maxCounter &&
+      |    OUTPUTS.size >= 1
       |
       |  val mode       = getVar[Long](0).getOrElse(-1L)
-      |  val jobHash    = getVar[Coll[Byte]](1).getOrElse(Coll[Byte]())
-      |  val scoreDelta = getVar[Long](2).getOrElse(0L)
-      |  val avlProof   = getVar[Coll[Byte]](3).getOrElse(Coll[Byte]())
       |
       |  // Branch 0: Accredited Attester Records Positive or Negative Job Attestation (InsertOnly AVL+ prevents replay!)
-      |  val attestStateOk = if (stateOk && mode == 0L && jobHash.size == 32 && scoreDelta != 0L && scoreDelta >= -100L && scoreDelta <= 100L) {
-      |    val succ      = OUTPUTS(0)
-      |    val nextTreeO = jobTree.insert(Coll((jobHash, Coll(1.toByte))), avlProof)
-      |    val nextScore = if (score + scoreDelta > 0L) score + scoreDelta else 0L
-      |    val nextComp  = if (scoreDelta > 0L) completed + 1L else completed
-      |    val nextSlash = if (scoreDelta < 0L) slashed + 1L else slashed
-      |    nextTreeO.isDefined &&
-      |    succ.propositionBytes == SELF.propositionBytes &&
-      |    succ.tokens == SELF.tokens &&
-      |    succ.value >= SELF.value &&
-      |    succ.R4[GroupElement].getOrElse(groupGenerator) == holderPk &&
-      |    succ.R5[GroupElement].getOrElse(groupGenerator) == attesterPk &&
-      |    succ.R6[AvlTree].isDefined &&
-      |    succ.R6[AvlTree].get == nextTreeO.get &&
-      |    succ.R7[Coll[Long]].getOrElse(Coll[Long]()) == Coll(nextScore, nextComp, nextSlash)
+      |  val attestStateOk = if (stateOk && mode == 0L) {
+      |    val jobOpt   = getVar[Coll[Byte]](1)
+      |    val deltaOpt = getVar[Long](2)
+      |    val proofOpt = getVar[Coll[Byte]](3)
+      |    if (jobOpt.isDefined && deltaOpt.isDefined && proofOpt.isDefined) {
+      |      val jobHash    = jobOpt.get
+      |      val scoreDelta = deltaOpt.get
+      |      val avlProof   = proofOpt.get
+      |      if (jobHash.size == 32 && scoreDelta != 0L && scoreDelta >= -100L && scoreDelta <= 100L) {
+      |        val succ      = OUTPUTS(0)
+      |        val nextTreeO = jobTree.insert(Coll((jobHash, Coll(1.toByte))), avlProof)
+      |        val rawScore  = score + scoreDelta
+      |        val nextScore = if (rawScore > 0L) (if (rawScore <= maxCounter) rawScore else maxCounter) else 0L
+      |        val nextComp  = if (scoreDelta > 0L) completed + 1L else completed
+      |        val nextSlash = if (scoreDelta < 0L) slashed + 1L else slashed
+      |        nextTreeO.isDefined &&
+      |        succ.propositionBytes == SELF.propositionBytes &&
+      |        succ.tokens == SELF.tokens &&
+      |        succ.value >= SELF.value &&
+      |        succ.R4[GroupElement].isDefined && succ.R4[GroupElement].get == holderPk &&
+      |        succ.R5[GroupElement].isDefined && succ.R5[GroupElement].get == attesterPk &&
+      |        succ.R6[AvlTree].isDefined && succ.R6[AvlTree].get == nextTreeO.get &&
+      |        succ.R7[Coll[Long]].isDefined && succ.R7[Coll[Long]].get == Coll(nextScore, nextComp, nextSlash)
+      |      } else false
+      |    } else false
       |  } else false
       |
       |  // Branch 1: Right-to-be-Forgotten Self-Burn (Holder can ONLY destroy badgeTokenId, NEVER transfer it!)
@@ -108,9 +129,9 @@ object ReputationContracts {
   // =================================================================================================
   val FreelanceMilestoneEscrowScript: String =
     """{
-      |  // R4: Coll(clientPk, freelancerPk)
-      |  // R5: Coll(clientPayHash, freelancerPayHash)
-      |  // R6: Coll[GroupElement] — 3-arbiter committee (`atLeast(2, ...)`)
+      |  // R4: Coll(clientPk, freelancerPk) — pinned at INPUTS(0)
+      |  // R5: Coll(clientPayHash, freelancerPayHash) — 32B each
+      |  // R6: Coll[GroupElement] — 3 pairwise-distinct non-identity arbiters (`atLeast(2, ...)`)
       |  // R7: Coll(phase, reviewBlocks, reviewDeadline, maxFee)
       |  //     phase: 0 = FUNDED_IN_PROGRESS, 1 = WORK_SUBMITTED_IN_REVIEW
       |  // R8: Coll[Byte] — 32B workDeliverableHash (empty in phase 0, pinned in phase 1!)
@@ -119,16 +140,32 @@ object ReputationContracts {
       |  val arbiters   = SELF.R6[Coll[GroupElement]].get
       |  val st         = SELF.R7[Coll[Long]].get
       |  val delivHash  = SELF.R8[Coll[Byte]].get
+      |  val identityPt = groupGenerator.exp(0.toBigInt)
       |
-      |  val stateOk    = parties.size == 2 && payHashes.size == 2 && arbiters.size >= 2 && st.size == 4 && OUTPUTS.size >= 1
-      |  val clientPk   = parties(0)
-      |  val freePk     = parties(1)
-      |  val clientHash = payHashes(0)
-      |  val freeHash   = payHashes(1)
-      |  val phase      = st(0)
-      |  val revBlocks  = st(1)
-      |  val revDead    = st(2)
-      |  val maxFee     = st(3)
+      |  val pinnedIn0  = INPUTS(0).id == SELF.id
+      |  val shapeOk    = pinnedIn0 && parties.size == 2 && payHashes.size == 2 && arbiters.size == 3 && st.size == 4 && OUTPUTS.size >= 1
+      |  val clientPk   = if (shapeOk) parties(0) else identityPt
+      |  val freePk     = if (shapeOk) parties(1) else identityPt
+      |  val clientHash = if (shapeOk) payHashes(0) else Coll[Byte]()
+      |  val freeHash   = if (shapeOk) payHashes(1) else Coll[Byte]()
+      |  val phase      = if (shapeOk) st(0) else -1L
+      |  val revBlocks  = if (shapeOk) st(1) else 0L
+      |  val revDead    = if (shapeOk) st(2) else 0L
+      |  val maxFee     = if (shapeOk) st(3) else 0L
+      |
+      |  val arbsOk     =
+      |    shapeOk &&
+      |    arbiters(0) != identityPt && arbiters(1) != identityPt && arbiters(2) != identityPt &&
+      |    arbiters(0) != arbiters(1) && arbiters(0) != arbiters(2) && arbiters(1) != arbiters(2)
+      |  val stateOk    =
+      |    arbsOk &&
+      |    clientPk != identityPt && freePk != identityPt &&
+      |    clientHash.size == 32 && freeHash.size == 32 &&
+      |    (phase == 0L || phase == 1L) &&
+      |    revBlocks >= 10L && revBlocks <= 100000L &&
+      |    revDead >= 0L && revDead <= 1000000000L &&
+      |    maxFee >= 0L && maxFee < SELF.value && maxFee <= 100000000L &&
+      |    SELF.value <= 100000000000000000L
       |
       |  val mode = getVar[Long](0).getOrElse(3L)
       |
@@ -137,23 +174,34 @@ object ReputationContracts {
       |    val out = OUTPUTS(0)
       |    blake2b256(out.propositionBytes) == freeHash &&
       |    out.value >= SELF.value - maxFee &&
-      |    out.R4[Coll[Byte]].getOrElse(Coll[Byte]()) == SELF.id
+      |    out.R4[Coll[Byte]].isDefined && out.R4[Coll[Byte]].get == SELF.id
       |  } else false
       |
       |  // Branch 1: Mutual 2-of-2 Cancel -> Instant Refund to Client
       |  val mutualCancelOk = stateOk && mode == 1L
       |
-      |  // Branch 2: Freelancer Submits 32B Deliverable Hash (phase 0 -> 1, starts anti-ghosting countdown!)
+      |  // Branch 2: Freelancer Submits 32B Deliverable Hash (phase 0 -> 1, mempool-safe bounded reviewDeadline!)
       |  val submitWorkOk = if (stateOk && mode == 2L && phase == 0L) {
       |    val succ = OUTPUTS(0)
-      |    val dOut = succ.R8[Coll[Byte]].getOrElse(Coll[Byte]())
-      |    succ.propositionBytes == SELF.propositionBytes &&
-      |    succ.value >= SELF.value &&
-      |    succ.R4[Coll[GroupElement]].getOrElse(Coll[GroupElement]()) == parties &&
-      |    succ.R5[Coll[Coll[Byte]]].getOrElse(Coll[Coll[Byte]]()) == payHashes &&
-      |    succ.R6[Coll[GroupElement]].getOrElse(Coll[GroupElement]()) == arbiters &&
-      |    succ.R7[Coll[Long]].getOrElse(Coll[Long]()) == Coll(1L, revBlocks, HEIGHT.toLong + revBlocks, maxFee) &&
-      |    dOut.size == 32
+      |    val r7O  = succ.R7[Coll[Long]]
+      |    val r8O  = succ.R8[Coll[Byte]]
+      |    if (r7O.isDefined && r8O.isDefined) {
+      |      val nextSt = r7O.get
+      |      val dOut   = r8O.get
+      |      succ.propositionBytes == SELF.propositionBytes &&
+      |      succ.tokens == SELF.tokens &&
+      |      succ.value >= SELF.value &&
+      |      succ.R4[Coll[GroupElement]].isDefined && succ.R4[Coll[GroupElement]].get == parties &&
+      |      succ.R5[Coll[Coll[Byte]]].isDefined && succ.R5[Coll[Coll[Byte]]].get == payHashes &&
+      |      succ.R6[Coll[GroupElement]].isDefined && succ.R6[Coll[GroupElement]].get == arbiters &&
+      |      nextSt.size == 4 &&
+      |      nextSt(0) == 1L &&
+      |      nextSt(1) == revBlocks &&
+      |      nextSt(2) >= HEIGHT.toLong + revBlocks &&
+      |      nextSt(2) <= HEIGHT.toLong + revBlocks + 20L &&
+      |      nextSt(3) == maxFee &&
+      |      dOut.size == 32
+      |    } else false
       |  } else false
       |
       |  // Branch 3: Permissionless 0-Sig Anti-Ghosting Optimistic Auto-Release (phase == 1 && HEIGHT >= reviewDeadline!)
@@ -161,7 +209,7 @@ object ReputationContracts {
       |    val out = OUTPUTS(0)
       |    blake2b256(out.propositionBytes) == freeHash &&
       |    out.value >= SELF.value - maxFee &&
-      |    out.R4[Coll[Byte]].getOrElse(Coll[Byte]()) == SELF.id
+      |    out.R4[Coll[Byte]].isDefined && out.R4[Coll[Byte]].get == SELF.id
       |  } else false
       |
       |  // Branch 4: 2-of-3 Arbiter Fair Dispute Split (clientShare + freeShare >= SELF.value - maxFee, both R4 == SELF.id!)
@@ -170,9 +218,9 @@ object ReputationContracts {
       |    val fOut = OUTPUTS(1)
       |    blake2b256(cOut.propositionBytes) == clientHash &&
       |    blake2b256(fOut.propositionBytes) == freeHash &&
-      |    cOut.value + fOut.value >= SELF.value - maxFee &&
-      |    cOut.R4[Coll[Byte]].getOrElse(Coll[Byte]()) == SELF.id &&
-      |    fOut.R4[Coll[Byte]].getOrElse(Coll[Byte]()) == SELF.id
+      |    (cOut.value.toBigInt + fOut.value.toBigInt) >= (SELF.value - maxFee).toBigInt &&
+      |    cOut.R4[Coll[Byte]].isDefined && cOut.R4[Coll[Byte]].get == SELF.id &&
+      |    fOut.R4[Coll[Byte]].isDefined && fOut.R4[Coll[Byte]].get == SELF.id
       |  } else false
       |
       |  val arbiterProp =
